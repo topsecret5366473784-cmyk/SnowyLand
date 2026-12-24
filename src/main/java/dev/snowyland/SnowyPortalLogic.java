@@ -11,9 +11,13 @@ import net.minecraft.world.entity.projectile.throwableitemprojectile.Snowball;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.level.levelgen.Heightmap;
+import net.minecraft.sounds.SoundEvents;
+import net.minecraft.sounds.SoundSource;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Random;
 
 public final class SnowyPortalLogic {
     private static final int PORTAL_WIDTH = 2;
@@ -26,6 +30,13 @@ public final class SnowyPortalLogic {
     }
 
     private static void tick(ServerLevel level) {
+        // Generate deterministic floating islands near players in the frozen dimension.
+        // Running periodically keeps the work bounded and avoids a custom chunk generator.
+        if (level.dimension().equals(SnowyLand.FROZEN_LEVEL) && level.getGameTime() % 100L == 0L) {
+            for (ServerPlayer player : List.copyOf(level.players())) {
+                generateNearbyIslands(level, player.blockPosition());
+            }
+        }
         // Actual thrown snowballs only; dropped item entities do not activate the frame.
         List<Snowball> projectiles = new ArrayList<>(
                 level.getEntities(EntityType.SNOWBALL, snowball -> snowball.isAlive())
@@ -59,6 +70,8 @@ public final class SnowyPortalLogic {
             BlockPos portalBase = floor.above();
             if (!createPortal(target, portalBase)) continue;
 
+            level.playSound(null, player.blockPosition(), SoundEvents.AMETHYST_BLOCK_CHIME,
+                    SoundSource.PLAYERS, 0.9F, 0.65F);
             player.teleportTo(
                     target,
                     portalBase.getX() + 0.5,
@@ -69,6 +82,8 @@ public final class SnowyPortalLogic {
                     player.getXRot(),
                     true
             );
+            target.playSound(null, portalBase, SoundEvents.AMETHYST_BLOCK_CHIME,
+                    SoundSource.PLAYERS, 0.9F, 0.85F);
             player.setPortalCooldown(80);
         }
     }
@@ -154,23 +169,97 @@ public final class SnowyPortalLogic {
     }
 
     private static BlockPos findSafeLanding(ServerLevel level) {
-        for (int radius = 0; radius <= 64; radius++) {
+        // Search around the world's actual spawn instead of scanning millions of blocks
+        // from Y=max to min for every teleport.
+        BlockPos spawn = level.getSharedSpawnPos();
+        for (int radius = 0; radius <= 32; radius++) {
             for (int dx = -radius; dx <= radius; dx++) {
                 for (int dz = -radius; dz <= radius; dz++) {
                     if (Math.max(Math.abs(dx), Math.abs(dz)) != radius) continue;
-                    for (int y = level.getMaxY() - 2; y >= level.getMinY(); y--) {
-                        BlockPos floor = new BlockPos(dx, y, dz);
-                        if (level.getBlockState(floor).isSolid()
-                                && level.getBlockState(floor.above()).isAir()
-                                && level.getBlockState(floor.above(2)).isAir()
-                                && level.getBlockState(floor.above(3)).isAir()) {
-                            return floor;
-                        }
+                    int x = spawn.getX() + dx;
+                    int z = spawn.getZ() + dz;
+                    int surfaceY = level.getHeight(Heightmap.Types.MOTION_BLOCKING, x, z);
+                    BlockPos floor = new BlockPos(x, surfaceY - 1, z);
+                    if (floor.getY() <= level.getMinY() || floor.getY() >= level.getMaxY() - 4) continue;
+                    if (level.getBlockState(floor).isSolid()
+                            && level.getBlockState(floor.above()).isAir()
+                            && level.getBlockState(floor.above(2)).isAir()
+                            && level.getBlockState(floor.above(3)).isAir()) {
+                        return floor;
                     }
                 }
             }
         }
-        return new BlockPos(0, 63, 0);
+        return new BlockPos(spawn.getX(), Math.max(level.getMinY() + 2, 64), spawn.getZ());
+    }
+
+    private static void generateNearbyIslands(ServerLevel level, BlockPos playerPos) {
+        int playerChunkX = playerPos.getX() >> 4;
+        int playerChunkZ = playerPos.getZ() >> 4;
+        for (int cx = playerChunkX - 2; cx <= playerChunkX + 2; cx++) {
+            for (int cz = playerChunkZ - 2; cz <= playerChunkZ + 2; cz++) {
+                long seed = level.getSeed() ^ (cx * 341873128712L) ^ (cz * 132897987541L);
+                Random random = new Random(seed);
+                if (random.nextInt(4) != 0) continue;
+                int x = cx * 16 + 8;
+                int z = cz * 16 + 8;
+                int y = 185 + random.nextInt(65);
+                int rx = 3 + random.nextInt(8);
+                int rz = 3 + random.nextInt(8);
+                int depth = 2 + Math.max(rx, rz) / 3;
+                int rise = 2 + Math.max(rx, rz) / 4;
+
+                // The center block doubles as a persistent marker, so reloading a chunk
+                // never creates a second island at the same coordinates.
+                if (!level.getBlockState(new BlockPos(x, y, z)).isAir()) continue;
+
+                boolean clear = true;
+                for (int dx = -rx; dx <= rx && clear; dx++) {
+                    for (int dz = -rz; dz <= rz && clear; dz++) {
+                        for (int dy = -depth; dy <= rise; dy++) {
+                            BlockPos check = new BlockPos(x + dx, y + dy, z + dz);
+                            if (!level.getBlockState(check).isAir()) {
+                                clear = false;
+                                break;
+                            }
+                        }
+                    }
+                }
+                if (!clear) continue;
+
+                for (int dx = -rx; dx <= rx; dx++) {
+                    for (int dz = -rz; dz <= rz; dz++) {
+                        double radial = 1.0D - (double) dx * dx / (rx * rx)
+                                - (double) dz * dz / (rz * rz);
+                        if (radial <= 0.0D) continue;
+                        int bottom = (int) Math.floor(-depth * Math.sqrt(radial));
+                        int top = (int) Math.ceil(rise * Math.sqrt(radial));
+                        for (int dy = bottom; dy <= top; dy++) {
+                            BlockPos place = new BlockPos(x + dx, y + dy, z + dz);
+                            BlockState material;
+                            if (dy == top) {
+                                material = Blocks.SNOW_BLOCK.defaultBlockState();
+                            } else if (dy >= top - 2) {
+                                material = Blocks.DIRT.defaultBlockState();
+                            } else {
+                                material = Blocks.STONE.defaultBlockState();
+                            }
+                            level.setBlock(place, material, 3);
+                        }
+                    }
+                }
+                // A few frozen patches make the islands visually distinct.
+                for (int i = 0; i < 3; i++) {
+                    int ix = x + random.nextInt(rx * 2 + 1) - rx;
+                    int iz = z + random.nextInt(rz * 2 + 1) - rz;
+                    int iy = y + rise / 2;
+                    BlockPos ice = new BlockPos(ix, iy, iz);
+                    if (level.getBlockState(ice).is(Blocks.STONE)) {
+                        level.setBlock(ice, Blocks.PACKED_ICE.defaultBlockState(), 3);
+                    }
+                }
+            }
+        }
     }
 
     private static Frame findFrameForProjectile(ServerLevel level, Snowball snowball) {
@@ -236,6 +325,8 @@ public final class SnowyPortalLogic {
                 level.setBlock(offset(frame.base(), frame.axis(), y, w), portal, 3);
             }
         }
+        level.playSound(null, frame.base(), SoundEvents.AMETHYST_BLOCK_CHIME,
+                SoundSource.BLOCKS, 1.0F, 0.7F);
     }
 
     // base is the bottom-left block of the 2x3 portal opening.
