@@ -7,8 +7,7 @@ import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.EntityType;
-import net.minecraft.world.entity.item.ItemEntity;
-import net.minecraft.world.item.Items;
+import net.minecraft.world.entity.projectile.Snowball;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.state.BlockState;
@@ -27,15 +26,15 @@ public final class SnowyPortalLogic {
     }
 
     private static void tick(ServerLevel level) {
-        // Work on a snapshot: discarding an ItemEntity mutates the world's entity list.
-        List<ItemEntity> snowballs = new ArrayList<>(
-                level.getEntities(EntityType.ITEM, item -> item.getItem().is(Items.SNOWBALL))
+        // Actual thrown snowballs only; dropped item entities do not activate the frame.
+        List<Snowball> projectiles = new ArrayList<>(
+                level.getEntities(EntityType.SNOWBALL, snowball -> snowball.isAlive())
         );
-        for (ItemEntity item : snowballs) {
-            if (!item.isAlive()) continue;
-            Frame frame = findFrame(level, item.blockPosition());
+        for (Snowball snowball : projectiles) {
+            if (!snowball.isAlive()) continue;
+            Frame frame = findFrameForProjectile(level, snowball);
             if (frame != null) {
-                item.discard();
+                snowball.discard();
                 activateFrame(level, frame);
             }
         }
@@ -172,6 +171,31 @@ public final class SnowyPortalLogic {
             }
         }
         return new BlockPos(0, 63, 0);
+    }
+
+    private static Frame findFrameForProjectile(ServerLevel level, Snowball snowball) {
+        var box = snowball.getBoundingBox().inflate(0.08);
+        BlockPos around = snowball.blockPosition();
+        for (Direction.Axis axis : new Direction.Axis[]{Direction.Axis.X, Direction.Axis.Z}) {
+            for (int dx = -2; dx <= 2; dx++) {
+                for (int dy = -2; dy <= 2; dy++) {
+                    for (int dz = -2; dz <= 2; dz++) {
+                        BlockPos base = around.offset(dx, dy, dz);
+                        if (!isEmptyFrameInterior(level, base, axis)) continue;
+                        double plane = axis == Direction.Axis.X ? base.getX() + 0.5 : base.getZ() + 0.5;
+                        boolean crosses = axis == Direction.Axis.X
+                                ? box.minX <= plane && box.maxX >= plane
+                                : box.minZ <= plane && box.maxZ >= plane;
+                        boolean height = box.maxY > base.getY() && box.minY < base.getY() + PORTAL_HEIGHT;
+                        boolean width = axis == Direction.Axis.X
+                                ? box.maxZ > base.getZ() && box.minZ < base.getZ() + PORTAL_WIDTH
+                                : box.maxX > base.getX() && box.minX < base.getX() + PORTAL_WIDTH;
+                        if (crosses && height && width) return new Frame(base, axis);
+                    }
+                }
+            }
+        }
+        return null;
     }
 
     private static Frame findFrame(ServerLevel level, BlockPos around) {
