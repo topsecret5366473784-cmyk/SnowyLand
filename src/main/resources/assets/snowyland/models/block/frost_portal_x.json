@@ -1,0 +1,1 @@
+{"textures":{"portal":"snowyland:block/frost_portal","particle":"snowyland:block/frost_portal"},"elements":[{"from":[7.5,0,0],"to":[8.5,16,16],"faces":{"east":{"texture":"#portal"},"west":{"texture":"#portal"}}}]}
