@@ -17,7 +17,6 @@ import net.minecraft.sounds.SoundSource;
 
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Random;
 
 public final class SnowyPortalLogic {
     private static final int PORTAL_WIDTH = 2;
@@ -30,13 +29,6 @@ public final class SnowyPortalLogic {
     }
 
     private static void tick(ServerLevel level) {
-        // Generate deterministic floating islands near players in the frozen dimension.
-        // Running periodically keeps the work bounded and avoids a custom chunk generator.
-        if (level.dimension().equals(SnowyLand.FROZEN_LEVEL) && level.getGameTime() % 100L == 0L) {
-            for (ServerPlayer player : List.copyOf(level.players())) {
-                generateNearbyIslands(level, player.blockPosition());
-            }
-        }
         // Actual thrown snowballs only; dropped item entities do not activate the frame.
         List<Snowball> projectiles = new ArrayList<>(
                 level.getEntities(EntityType.SNOWBALL, snowball -> snowball.isAlive())
@@ -191,75 +183,6 @@ public final class SnowyPortalLogic {
             }
         }
         return new BlockPos(spawn.getX(), Math.max(level.getMinY() + 2, 64), spawn.getZ());
-    }
-
-    private static void generateNearbyIslands(ServerLevel level, BlockPos playerPos) {
-        int playerChunkX = playerPos.getX() >> 4;
-        int playerChunkZ = playerPos.getZ() >> 4;
-        for (int cx = playerChunkX - 2; cx <= playerChunkX + 2; cx++) {
-            for (int cz = playerChunkZ - 2; cz <= playerChunkZ + 2; cz++) {
-                long seed = level.getSeed() ^ (cx * 341873128712L) ^ (cz * 132897987541L);
-                Random random = new Random(seed);
-                if (random.nextInt(4) != 0) continue;
-                int x = cx * 16 + 8;
-                int z = cz * 16 + 8;
-                int y = 185 + random.nextInt(65);
-                int rx = 3 + random.nextInt(8);
-                int rz = 3 + random.nextInt(8);
-                int depth = 2 + Math.max(rx, rz) / 3;
-                int rise = 2 + Math.max(rx, rz) / 4;
-
-                // The center block doubles as a persistent marker, so reloading a chunk
-                // never creates a second island at the same coordinates.
-                if (!level.getBlockState(new BlockPos(x, y, z)).isAir()) continue;
-
-                boolean clear = true;
-                for (int dx = -rx; dx <= rx && clear; dx++) {
-                    for (int dz = -rz; dz <= rz && clear; dz++) {
-                        for (int dy = -depth; dy <= rise; dy++) {
-                            BlockPos check = new BlockPos(x + dx, y + dy, z + dz);
-                            if (!level.getBlockState(check).isAir()) {
-                                clear = false;
-                                break;
-                            }
-                        }
-                    }
-                }
-                if (!clear) continue;
-
-                for (int dx = -rx; dx <= rx; dx++) {
-                    for (int dz = -rz; dz <= rz; dz++) {
-                        double radial = 1.0D - (double) dx * dx / (rx * rx)
-                                - (double) dz * dz / (rz * rz);
-                        if (radial <= 0.0D) continue;
-                        int bottom = (int) Math.floor(-depth * Math.sqrt(radial));
-                        int top = (int) Math.ceil(rise * Math.sqrt(radial));
-                        for (int dy = bottom; dy <= top; dy++) {
-                            BlockPos place = new BlockPos(x + dx, y + dy, z + dz);
-                            BlockState material;
-                            if (dy == top) {
-                                material = Blocks.SNOW_BLOCK.defaultBlockState();
-                            } else if (dy >= top - 2) {
-                                material = Blocks.DIRT.defaultBlockState();
-                            } else {
-                                material = Blocks.STONE.defaultBlockState();
-                            }
-                            level.setBlock(place, material, 3);
-                        }
-                    }
-                }
-                // A few frozen patches make the islands visually distinct.
-                for (int i = 0; i < 3; i++) {
-                    int ix = x + random.nextInt(rx * 2 + 1) - rx;
-                    int iz = z + random.nextInt(rz * 2 + 1) - rz;
-                    int iy = y + rise / 2;
-                    BlockPos ice = new BlockPos(ix, iy, iz);
-                    if (level.getBlockState(ice).is(Blocks.STONE)) {
-                        level.setBlock(ice, Blocks.PACKED_ICE.defaultBlockState(), 3);
-                    }
-                }
-            }
-        }
     }
 
     private static Frame findFrameForProjectile(ServerLevel level, Snowball snowball) {
