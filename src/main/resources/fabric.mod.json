@@ -3,7 +3,7 @@
   "id": "snowyland",
   "version": "${version}",
   "name": "SnowyLand",
-  "description": "A snowy dimension entered through a snow-block frame activated by dropping a snowball item.",
+  "description": "A frozen dimension with floating islands, entered through a snow-block frame activated by a thrown snowball.",
   "authors": ["SnowyLand Team"],
   "environment": "*",
   "entrypoints": {
