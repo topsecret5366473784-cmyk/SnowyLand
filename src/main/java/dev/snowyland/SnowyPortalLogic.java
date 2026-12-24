@@ -74,9 +74,9 @@ public final class SnowyPortalLogic {
                     SoundSource.PLAYERS, 0.9F, 0.65F);
             player.teleportTo(
                     target,
-                    portalBase.getX() + 0.5,
+                    portalBase.getX() + 2.5,
                     portalBase.getY(),
-                    portalBase.getZ() + 0.5,
+                    portalBase.getZ() + 1.0,
                     java.util.Set.of(),
                     player.getYRot(),
                     player.getXRot(),
