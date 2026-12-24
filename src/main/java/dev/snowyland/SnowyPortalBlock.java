@@ -7,15 +7,12 @@ import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.state.BlockBehaviour;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.shapes.CollisionContext;
-import net.minecraft.world.phys.shapes.Shapes;
 import net.minecraft.world.phys.shapes.VoxelShape;
 
 public final class SnowyPortalBlock extends Block {
     public static final net.minecraft.world.level.block.state.properties.EnumProperty<Direction.Axis> AXIS =
             net.minecraft.world.level.block.state.properties.BlockStateProperties.HORIZONTAL_AXIS;
 
-    private static final VoxelShape X_SHAPE = Shapes.box(7.5 / 16.0, 0, 0, 8.5 / 16.0, 1, 1);
-    private static final VoxelShape Z_SHAPE = Shapes.box(0, 0, 7.5 / 16.0, 1, 1, 8.5 / 16.0);
 
     public SnowyPortalBlock(BlockBehaviour.Properties properties) {
         super(properties);
@@ -36,6 +33,6 @@ public final class SnowyPortalBlock extends Block {
             BlockPos pos,
             CollisionContext context
     ) {
-        return state.getValue(AXIS) == Direction.Axis.X ? X_SHAPE : Z_SHAPE;
+        return net.minecraft.world.phys.shapes.Shapes.empty();
     }
 }
