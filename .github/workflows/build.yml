@@ -1,4 +1,4 @@
-name: Build SnowyLand
+name: Build SnowyLand (verification)
 on:
   push:
   pull_request:
