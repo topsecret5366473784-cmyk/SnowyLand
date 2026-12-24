@@ -171,7 +171,7 @@ public final class SnowyPortalLogic {
     private static BlockPos findSafeLanding(ServerLevel level) {
         // Search around the world's actual spawn instead of scanning millions of blocks
         // from Y=max to min for every teleport.
-        BlockPos spawn = level.getSharedSpawnPos();
+        BlockPos spawn = new BlockPos(0, 64, 0);
         for (int radius = 0; radius <= 32; radius++) {
             for (int dx = -radius; dx <= radius; dx++) {
                 for (int dz = -radius; dz <= radius; dz++) {
