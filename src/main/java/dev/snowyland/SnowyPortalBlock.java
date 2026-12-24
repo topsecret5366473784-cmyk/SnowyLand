@@ -30,7 +30,7 @@ public final class SnowyPortalBlock extends Block {
     }
 
     @Override
-    protected VoxelShape getShape(
+    public VoxelShape getShape(
             BlockState state,
             BlockGetter level,
             BlockPos pos,
