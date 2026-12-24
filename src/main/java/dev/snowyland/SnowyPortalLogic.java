@@ -32,13 +32,14 @@ public final class SnowyPortalLogic {
   }
  }
  private static BlockPos findSafeLanding(ServerLevel level){
-  BlockPos spawn=level.getSharedSpawnPos();
   for(int r=0;r<=64;r++)for(int dx=-r;dx<=r;dx++)for(int dz=-r;dz<=r;dz++){
    if(Math.max(Math.abs(dx),Math.abs(dz))!=r)continue;
-   BlockPos floor=spawn.offset(dx,0,dz);
-   if(level.getBlockState(floor).isSolid()&&level.getBlockState(floor.above()).isAir()&&level.getBlockState(floor.above(2)).isAir())return floor;
+   for(int y=120;y>=0;y--){
+    BlockPos floor=new BlockPos(dx,y,dz);
+    if(level.getBlockState(floor).isSolid()&&level.getBlockState(floor.above()).isAir()&&level.getBlockState(floor.above(2)).isAir())return floor;
+   }
   }
-  return spawn;
+  return new BlockPos(0,63,0);
  }
  private static Frame find(ServerLevel l,BlockPos p){
   for(Direction.Axis a:new Direction.Axis[]{Direction.Axis.X,Direction.Axis.Z})
