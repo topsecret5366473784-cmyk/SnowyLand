@@ -91,26 +91,35 @@ public final class SnowyPortalLogic {
     }
 
     private static BlockPos findPortalBase(ServerLevel level, BlockPos around, Direction.Axis axis) {
+        BlockPos best = null;
+        int bestCount = 0;
         for (int dy = -3; dy <= 1; dy++) {
             for (int dw = -2; dw <= 1; dw++) {
                 BlockPos base = axis == Direction.Axis.X
                         ? around.offset(0, dy, dw)
                         : around.offset(dw, dy, 0);
-                if (containsPortalCell(level, base, axis)) return base;
-            }
-        }
-        return null;
-    }
-
-    private static boolean containsPortalCell(ServerLevel level, BlockPos base, Direction.Axis axis) {
-        for (int y = 0; y < PORTAL_HEIGHT; y++) {
-            for (int w = 0; w < PORTAL_WIDTH; w++) {
-                if (level.getBlockState(offset(base, axis, y, w)).is(SnowyBlocks.FROST_PORTAL)) {
-                    return true;
+                int count = portalCellCount(level, base, axis);
+                if (count > bestCount) {
+                    best = base;
+                    bestCount = count;
                 }
             }
         }
-        return false;
+        return best;
+    }
+
+    private static int portalCellCount(ServerLevel level, BlockPos base, Direction.Axis axis) {
+        int count = 0;
+        for (int y = 0; y < PORTAL_HEIGHT; y++) {
+            for (int w = 0; w < PORTAL_WIDTH; w++) {
+                if (level.getBlockState(offset(base, axis, y, w)).is(SnowyBlocks.FROST_PORTAL)) count++;
+            }
+        }
+        return count;
+    }
+
+    private static boolean containsPortalCell(ServerLevel level, BlockPos base, Direction.Axis axis) {
+        return portalCellCount(level, base, axis) > 0;
     }
 
     private static boolean isCompletePortal(ServerLevel level, BlockPos base, Direction.Axis axis) {
@@ -233,9 +242,14 @@ public final class SnowyPortalLogic {
         for (int y = -1; y <= PORTAL_HEIGHT; y++) {
             for (int w = -1; w <= PORTAL_WIDTH; w++) {
                 BlockPos pos = offset(base, axis, y, w);
-                if (!level.getBlockState(pos).isAir()
-                        && !level.getBlockState(pos).is(Blocks.SNOW_BLOCK)
-                        && !level.getBlockState(pos).is(SnowyBlocks.FROST_PORTAL)) {
+                BlockState state = level.getBlockState(pos);
+                if (y == -1) {
+                    // The generated frame's bottom row replaces the surface blocks.
+                    if (!state.isSolid() && !state.isAir()
+                            && !state.is(Blocks.SNOW_BLOCK)) return false;
+                } else if (!state.isAir()
+                        && !state.is(Blocks.SNOW_BLOCK)
+                        && !state.is(SnowyBlocks.FROST_PORTAL)) {
                     return false;
                 }
             }
